@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple Sanity Bar & Border Overlay</title>
+  <style>
+    :root {
+      --bar-color: #22d3ee;
+      --bar-glow: rgba(34, 211, 238, 0.55);
+      --border-size: 14px;
+      --border-color: #ef4444;
+      --border-glow: rgba(239, 68, 68, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent !important;
+      user-select: none;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    /* Full-screen reactive border (scales with your OBS Browser Source box) */
+    #sanity-border {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      border: var(--border-size) solid var(--border-color);
+      box-shadow:
+        inset 0 0 calc(var(--border-size) * 2.5) var(--border-glow),
+        0 0 calc(var(--border-size) * 1.5) var(--border-glow);
+      opacity: 0;
+      transition: opacity 0.35s ease, border-width 0.15s ease, border-color 0.35s ease;
+      z-index: 10;
+    }
+
+    #sanity-border.warning {
+      opacity: 0.75;
+      animation: pulseSlow 2.2s ease-in-out infinite;
+    }
+
+    #sanity-border.critical {
+      opacity: 1;
+      animation: pulseFast 0.9s ease-in-out infinite;
+    }
+
+    #sanity-border.preview {
+      opacity: 0.9 !important;
+    }
+
+    @keyframes pulseSlow {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 0.9; }
+    }
+
+    @keyframes pulseFast {
+      0%, 100% { opacity: 0.7; filter: brightness(0.95); }
+      50% { opacity: 1; filter: brightness(1.25); }
+    }
+
+    /* Sanity bar (no text). Position and size are set from JS so it can be moved/resized. */
+    #bar-container {
+      position: fixed;
+      left: 50%;
+      top: 90%;
+      transform: translate(-50%, -50%);
+      width: min(860px, 88vw);
+      height: 44px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(10, 12, 18, 0.76);
+      border: 2.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+      pointer-events: none;
+      touch-action: none;
+    }
+
+    #bar-container.editing {
+      pointer-events: auto;
+      cursor: move;
+      outline: 2px dashed rgba(255, 255, 255, 0.7);
+      outline-offset: 8px;
+    }
+
+    #bar-container.shake {
+      animation: barShake 0.35s ease-in-out infinite;
+    }
+
+    @keyframes barShake {
+      0%, 100% { transform: translate(-50%, -50%); }
+      25% { transform: translate(calc(-50% - 3px), calc(-50% + 2px)); }
+      75% { transform: translate(calc(-50% + 3px), calc(-50% - 2px)); }
+    }
+
+    #bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--bar-color);
+      box-shadow: 0 0 20px var(--bar-glow);
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color 0.35s ease,
+                  box-shadow 0.35s ease;
+      pointer-events: none;
+    }
+
+    /* Resize handles (only visible while editing) */
+    .handle {
+      display: none;
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid #22d3ee;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.9);
+      z-index: 30;
+    }
+
+    #bar-container.editing .handle {
+      display: block;
+    }
+
+    .handle[data-h="l"] { left: -14px;  top: calc(50% - 10px); cursor: ew-resize; }
+    .handle[data-h="r"] { right: -14px; top: calc(50% - 10px); cursor: ew-resize; }
+    .handle[data-h="b"] { left: calc(50% - 10px); bottom: -14px; cursor: ns-resize; }
+
+    /* Settings drawer (Toggle with 'B' or 'E') */
+    #slider-box {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      max-width: 94vw;
+      padding: 10px 16px;
+      border-radius: 22px;
+      background: rgba(15, 18, 26, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 50;
+    }
+
+    #slider-box.open {
+      display: flex;
+    }
+
+    #border-slider {
+      width: 160px;
+      accent-color: #ef4444;
+      cursor: pointer;
+    }
+
+    #reset-layout {
+      font: inherit;
+      color: #f8fafc;
+      cursor: pointer;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.18);
+      border: 1px solid rgba(34, 211, 238, 0.6);
+    }
+
+    #slider-box small {
+      flex-basis: 100%;
+      text-align: center;
+      font-weight: 500;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div id="sanity-border"></div>
+
+  <div id="bar-container">
+    <div id="bar-fill"></div>
+    <div class="handle" data-h="l"></div>
+    <div class="handle" data-h="r"></div>
+    <div class="handle" data-h="b"></div>
+  </div>
+
+  <!-- Hidden until you press 'B' or 'E' -->
+  <div id="slider-box">
+    <label for="border-slider">Border Size</label>
+    <input id="border-slider" type="range" min="2" max="48" value="14" />
+    <button id="reset-layout" type="button">Reset bar position &amp; size</button>
+    <small>Drag the bar to move it. Drag the dots to resize. Mouse wheel changes height (Shift = width). B / E / Esc to close.</small>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const barFill = document.getElementById("bar-fill");
+    const barContainer = document.getElementById("bar-container");
+    const sanityBorder = document.getElementById("sanity-border");
+    const sliderBox = document.getElementById("slider-box");
+    const borderSlider = document.getElementById("border-slider");
+
+    let sanity = Math.min(100, Math.max(0, Number(params.get("value") ?? localStorage.getItem("simple_sanity") ?? 100)));
+    let borderSize = Number(localStorage.getItem("simple_border_size") ?? 14);
+    let sliderOpen = false;
+
+    /* ---------- Bar position / size ---------- */
+    function defaultLayout() {
+      const h = 44;
+      return {
+        cx: 0.5,
+        cy: (window.innerHeight - 36 - h / 2) / window.innerHeight,
+        w: Math.min(860, window.innerWidth * 0.88) / window.innerWidth,
+        h: h
+      };
+    }
+
+    let layout = null;
+    try { layout = JSON.parse(localStorage.getItem("simple_bar_layout")); } catch (e) {}
+    if (!layout) layout = defaultLayout();
+
+    function applyLayout() {
+      layout.w = Math.min(1, Math.max(120 / window.innerWidth, layout.w));
+      layout.h = Math.min(220, Math.max(16, layout.h));
+      layout.cx = Math.min(1, Math.max(0, layout.cx));
+      layout.cy = Math.min(1, Math.max(0, layout.cy));
+      barContainer.style.left = (layout.cx * window.innerWidth) + "px";
+      barContainer.style.top = (layout.cy * window.innerHeight) + "px";
+      barContainer.style.width = (layout.w * window.innerWidth) + "px";
+      barContainer.style.height = layout.h + "px";
+    }
+
+    function saveLayout() {
+      localStorage.setItem("simple_bar_layout", JSON.stringify(layout));
+    }
+
+    let drag = null;
+
+    barContainer.addEventListener("pointerdown", (e) => {
+      if (!barContainer.classList.contains("editing")) return;
+      e.preventDefault();
+      barContainer.setPointerCapture(e.pointerId);
+      drag = {
+        mode: e.target.dataset.h || "move",
+        x: e.clientX,
+        y: e.clientY,
+        cx: layout.cx,
+        cy: layout.cy,
+        w: layout.w * window.innerWidth,
+        h: layout.h
+      };
+    });
+
+    barContainer.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+
+      if (drag.mode === "move") {
+        layout.cx = drag.cx + dx / window.innerWidth;
+        layout.cy = drag.cy + dy / window.innerHeight;
+      } else if (drag.mode === "r") {
+        layout.w = (drag.w + dx * 2) / window.innerWidth;
+      } else if (drag.mode === "l") {
+        layout.w = (drag.w - dx * 2) / window.innerWidth;
+      } else if (drag.mode === "b") {
+        layout.h = drag.h + dy * 2;
+      }
+      applyLayout();
+    });
+
+    function endDrag() {
+      if (!drag) return;
+      drag = null;
+      saveLayout();
+    }
+    barContainer.addEventListener("pointerup", endDrag);
+    barContainer.addEventListener("pointercancel", endDrag);
+
+    barContainer.addEventListener("wheel", (e) => {
+      if (!barContainer.classList.contains("editing")) return;
+      e.preventDefault();
+      if (e.shiftKey) layout.w *= e.deltaY < 0 ? 1.04 : 0.96;
+      else layout.h += e.deltaY < 0 ? 3 : -3;
+      applyLayout();
+      saveLayout();
+    }, { passive: false });
+
+    document.getElementById("reset-layout").addEventListener("click", () => {
+      layout = defaultLayout();
+      applyLayout();
+      saveLayout();
+    });
+
+    window.addEventListener("resize", applyLayout);
+
+    /* ---------- Original behaviour ---------- */
+    function applyBorderSize(px) {
+      borderSize = Math.min(48, Math.max(2, Number(px)));
+      document.documentElement.style.setProperty("--border-size", `${borderSize}px`);
+      borderSlider.value = borderSize;
+      localStorage.setItem("simple_border_size", borderSize);
+    }
+
+    function updateUI() {
+      sanity = Math.min(100, Math.max(0, Math.round(sanity)));
+      localStorage.setItem("simple_sanity", sanity);
+
+      barFill.style.width = `${sanity}%`;
+
+      // Color shifts by sanity level
+      let color = "#22d3ee";
+      let glow = "rgba(34, 211, 238, 0.55)";
+
+      if (sanity <= 20) {
+        color = "#ef4444";
+        glow = "rgba(239, 68, 68, 0.75)";
+      } else if (sanity <= 40) {
+        color = "#f97316";
+        glow = "rgba(249, 115, 22, 0.65)";
+      } else if (sanity <= 70) {
+        color = "#eab308";
+        glow = "rgba(234, 179, 8, 0.55)";
+      }
+
+      document.documentElement.style.setProperty("--bar-color", color);
+      document.documentElement.style.setProperty("--bar-glow", glow);
+
+      // Border activation below 40%
+      sanityBorder.classList.remove("warning", "critical");
+      barContainer.classList.remove("shake");
+
+      if (sanity <= 20) {
+        sanityBorder.classList.add("critical");
+        barContainer.classList.add("shake");
+        document.documentElement.style.setProperty("--border-color", "#ef4444");
+        document.documentElement.style.setProperty("--border-glow", "rgba(239, 68, 68, 0.75)");
+      } else if (sanity <= 40) {
+        sanityBorder.classList.add("warning");
+        document.documentElement.style.setProperty("--border-color", "#f97316");
+        document.documentElement.style.setProperty("--border-glow", "rgba(249, 115, 22, 0.6)");
+      }
+    }
+
+    function toggleSlider() {
+      sliderOpen = !sliderOpen;
+      sliderBox.classList.toggle("open", sliderOpen);
+      sanityBorder.classList.toggle("preview", sliderOpen);
+      barContainer.classList.toggle("editing", sliderOpen);
+    }
+
+    borderSlider.addEventListener("input", (e) => {
+      applyBorderSize(e.target.value);
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && e.target.tagName === "INPUT") return;
+      const key = e.key.toLowerCase();
+
+      if (e.key === "ArrowUp" || e.key === "+" || e.key === "=") {
+        sanity += 5;
+        updateUI();
+      } else if (e.key === "ArrowDown" || e.key === "-" || e.key === "_") {
+        sanity -= 5;
+        updateUI();
+      } else if (e.key === "PageUp" || e.key === "]") {
+        sanity += 15;
+        updateUI();
+      } else if (e.key === "PageDown" || e.key === "[") {
+        sanity -= 15;
+        updateUI();
+      } else if (key === "r" || e.key === "0") {
+        sanity = 100;
+        updateUI();
+      } else if (e.key >= "1" && e.key <= "9") {
+        sanity = Number(e.key) * 10;
+        updateUI();
+      } else if (key === "b" || key === "e") {
+        toggleSlider();
+      } else if (e.key === "Escape" && sliderOpen) {
+        toggleSlider();
+      }
+    });
+
+    applyBorderSize(borderSize);
+    applyLayout();
+    updateUI();
+  </script>
+</body>
+</html>
