@@ -8,7 +8,8 @@
     :root {
       --bar-color: #22d3ee;
       --bar-glow: rgba(34, 211, 238, 0.55);
-      --border-size: 14px;
+      --border-size: 30px;
+      --border-radius: 44px;
       --border-color: #ef4444;
       --border-glow: rgba(239, 68, 68, 0.65);
     }
@@ -28,12 +29,27 @@
       font-family: system-ui, -apple-system, sans-serif;
     }
 
-    /* Full-screen reactive border (scales with your OBS Browser Source box) */
+    /* At 0 sanity the whole overlay shakes */
+    body.zero {
+      animation: worldShake 0.18s linear infinite;
+    }
+
+    @keyframes worldShake {
+      0%   { transform: translate(0, 0) rotate(0deg); }
+      20%  { transform: translate(-7px, 5px) rotate(-0.4deg); }
+      40%  { transform: translate(6px, -6px) rotate(0.35deg); }
+      60%  { transform: translate(-5px, -4px) rotate(-0.25deg); }
+      80%  { transform: translate(7px, 6px) rotate(0.4deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
+    }
+
+    /* Full-screen reactive border */
     #sanity-border {
       position: fixed;
       inset: 0;
       pointer-events: none;
       border: var(--border-size) solid var(--border-color);
+      border-radius: var(--border-radius);
       box-shadow:
         inset 0 0 calc(var(--border-size) * 2.5) var(--border-glow),
         0 0 calc(var(--border-size) * 1.5) var(--border-glow);
@@ -66,7 +82,33 @@
       50% { opacity: 1; filter: brightness(1.25); }
     }
 
-    /* Sanity bar (no text). Position and size are set from JS so it can be moved/resized. */
+    /* Blue border flash played when sanity is restored with R */
+    #restore-border {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      border: calc(var(--border-size) * 1.4) solid #22d3ee;
+      border-radius: var(--border-radius);
+      box-shadow:
+        inset 0 0 calc(var(--border-size) * 4) rgba(34, 211, 238, 0.85),
+        0 0 calc(var(--border-size) * 2) rgba(34, 211, 238, 0.85);
+      opacity: 0;
+      z-index: 15;
+    }
+
+    #restore-border.play {
+      animation: restoreFlash 4.5s ease-in-out forwards;
+    }
+
+    @keyframes restoreFlash {
+      0%   { opacity: 0;   filter: brightness(1); }
+      15%  { opacity: 1;   filter: brightness(1.6); }
+      35%  { opacity: 0.65; filter: brightness(1.1); }
+      55%  { opacity: 1;   filter: brightness(1.4); }
+      100% { opacity: 0;   filter: brightness(1); }
+    }
+
+    /* Sanity bar (no text) */
     #bar-container {
       position: fixed;
       left: 50%;
@@ -96,10 +138,20 @@
       animation: barShake 0.35s ease-in-out infinite;
     }
 
+    #bar-container.restore-glow {
+      animation: barRestore 4s ease-in-out;
+    }
+
     @keyframes barShake {
       0%, 100% { transform: translate(-50%, -50%); }
       25% { transform: translate(calc(-50% - 3px), calc(-50% + 2px)); }
       75% { transform: translate(calc(-50% + 3px), calc(-50% - 2px)); }
+    }
+
+    @keyframes barRestore {
+      0%   { transform: translate(-50%, -50%) scale(1);    box-shadow: 0 10px 30px rgba(0,0,0,0.55); }
+      30%  { transform: translate(-50%, -50%) scale(1.04); box-shadow: 0 0 40px rgba(34,211,238,0.95); border-color: #22d3ee; }
+      100% { transform: translate(-50%, -50%) scale(1);    box-shadow: 0 10px 30px rgba(0,0,0,0.55); }
     }
 
     #bar-fill {
@@ -112,6 +164,105 @@
                   background-color 0.35s ease,
                   box-shadow 0.35s ease;
       pointer-events: none;
+    }
+
+    #bar-fill.restoring {
+      transition: width 3.5s cubic-bezier(0.25, 0.8, 0.25, 1),
+                  background-color 1.5s ease,
+                  box-shadow 1.5s ease;
+      box-shadow: 0 0 36px rgba(34, 211, 238, 0.95);
+    }
+
+    /* Restoring box */
+    #restore-box {
+      position: fixed;
+      left: 50%;
+      top: 38%;
+      transform: translate(-50%, -50%);
+      padding: 14px 40px;
+      border-radius: 20px;
+      background: rgba(2, 20, 28, 0.78);
+      border: 4px solid #22d3ee;
+      color: #a5f3fc;
+      font-size: clamp(28px, 6vw, 72px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-shadow: 0 0 18px rgba(34, 211, 238, 0.95);
+      box-shadow: 0 0 40px rgba(34, 211, 238, 0.8);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 45;
+    }
+
+    #restore-box.play {
+      animation: boxFade 4.5s ease-in-out forwards;
+    }
+
+    #restore-box .dots::after {
+      content: "";
+      animation: dots 1.2s steps(4, end) infinite;
+    }
+
+    @keyframes boxFade {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+      12%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      85%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+    }
+
+    @keyframes dots {
+      0%   { content: ""; }
+      25%  { content: "."; }
+      50%  { content: ".."; }
+      75%  { content: "..."; }
+    }
+
+    /* Border fades in when the 10-minute drain hits */
+    #sanity-border.drain {
+      animation: drainFade 3.5s ease-in-out;
+    }
+
+    @keyframes drainFade {
+      0%   { opacity: 0; }
+      35%  { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* 0 SANITY warning */
+    #zero-warning {
+      position: fixed;
+      left: 50%;
+      top: 38%;
+      transform: translate(-50%, -50%);
+      display: none;
+      padding: 14px 34px;
+      border-radius: 18px;
+      background: rgba(30, 0, 0, 0.7);
+      border: 4px solid #ef4444;
+      color: #ff4d4d;
+      font-size: clamp(32px, 8vw, 96px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-shadow: 0 0 18px rgba(239, 68, 68, 0.95), 3px 0 #22d3ee, -3px 0 #ef4444;
+      box-shadow: 0 0 40px rgba(239, 68, 68, 0.85);
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    body.zero #zero-warning {
+      display: block;
+      animation: warnFlicker 0.6s steps(2, end) infinite;
+    }
+
+    @keyframes warnFlicker {
+      0%, 100% { opacity: 1; }
+      45% { opacity: 0.55; }
+      50% { opacity: 1; }
+      70% { opacity: 0.8; }
     }
 
     /* Resize handles (only visible while editing) */
@@ -188,6 +339,11 @@
 </head>
 <body>
   <div id="sanity-border"></div>
+  <div id="restore-border"></div>
+
+  <div id="restore-box">Restoring<span class="dots"></span></div>
+
+  <div id="zero-warning">&#9888; 0 Sanity &#9888;</div>
 
   <div id="bar-container">
     <div id="bar-fill"></div>
@@ -199,9 +355,9 @@
   <!-- Hidden until you press 'B' or 'E' -->
   <div id="slider-box">
     <label for="border-slider">Border Size</label>
-    <input id="border-slider" type="range" min="2" max="48" value="14" />
+    <input id="border-slider" type="range" min="2" max="90" value="30" />
     <button id="reset-layout" type="button">Reset bar position &amp; size</button>
-    <small>Drag the bar to move it. Drag the dots to resize. Mouse wheel changes height (Shift = width). B / E / Esc to close.</small>
+    <small>Drag the bar to move it. Drag the dots to resize. Mouse wheel changes height (Shift = width). R restores sanity. 0 sets sanity to 0. B / E / Esc to close.</small>
   </div>
 
   <script>
@@ -209,12 +365,15 @@
     const barFill = document.getElementById("bar-fill");
     const barContainer = document.getElementById("bar-container");
     const sanityBorder = document.getElementById("sanity-border");
+    const restoreBorder = document.getElementById("restore-border");
+    const restoreBox = document.getElementById("restore-box");
     const sliderBox = document.getElementById("slider-box");
     const borderSlider = document.getElementById("border-slider");
 
     let sanity = Math.min(100, Math.max(0, Number(params.get("value") ?? localStorage.getItem("simple_sanity") ?? 100)));
-    let borderSize = Number(localStorage.getItem("simple_border_size") ?? 14);
+    let borderSize = Number(localStorage.getItem("simple_border_size_v2") ?? 30);
     let sliderOpen = false;
+    let restoreTimer = null;
 
     /* ---------- Bar position / size ---------- */
     function defaultLayout() {
@@ -306,12 +465,12 @@
 
     window.addEventListener("resize", applyLayout);
 
-    /* ---------- Original behaviour ---------- */
+    /* ---------- Behaviour ---------- */
     function applyBorderSize(px) {
-      borderSize = Math.min(48, Math.max(2, Number(px)));
+      borderSize = Math.min(90, Math.max(2, Number(px)));
       document.documentElement.style.setProperty("--border-size", `${borderSize}px`);
       borderSlider.value = borderSize;
-      localStorage.setItem("simple_border_size", borderSize);
+      localStorage.setItem("simple_border_size_v2", borderSize);
     }
 
     function updateUI() {
@@ -352,6 +511,40 @@
         document.documentElement.style.setProperty("--border-color", "#f97316");
         document.documentElement.style.setProperty("--border-glow", "rgba(249, 115, 22, 0.6)");
       }
+
+      // At 0%: shake everything + show the warning
+      document.body.classList.toggle("zero", sanity === 0);
+    }
+
+    function restoreSanity() {
+      clearTimeout(restoreTimer);
+
+      barFill.classList.add("restoring");
+
+      // Restart the bar pulse
+      barContainer.classList.remove("restore-glow");
+      void barContainer.offsetWidth;
+      barContainer.classList.add("restore-glow");
+
+      // Restart the blue border flash
+      restoreBorder.classList.remove("play");
+      void restoreBorder.offsetWidth;
+      restoreBorder.classList.add("play");
+
+      // Restart the "Restoring" box
+      restoreBox.classList.remove("play");
+      void restoreBox.offsetWidth;
+      restoreBox.classList.add("play");
+
+      sanity = 100;
+      updateUI();
+
+      restoreTimer = setTimeout(() => {
+        barFill.classList.remove("restoring");
+        barContainer.classList.remove("restore-glow");
+        restoreBorder.classList.remove("play");
+        restoreBox.classList.remove("play");
+      }, 4800);
     }
 
     function toggleSlider() {
@@ -381,8 +574,10 @@
       } else if (e.key === "PageDown" || e.key === "[") {
         sanity -= 15;
         updateUI();
-      } else if (key === "r" || e.key === "0") {
-        sanity = 100;
+      } else if (key === "r") {
+        restoreSanity();
+      } else if (e.key === "0") {
+        sanity = 0;
         updateUI();
       } else if (e.key >= "1" && e.key <= "9") {
         sanity = Number(e.key) * 10;
@@ -393,6 +588,17 @@
         toggleSlider();
       }
     });
+
+    /* Every 10 minutes after the page loads: sanity -10 with a border fade-in */
+    const DRAIN_MS = 10 * 60 * 1000;
+    setInterval(() => {
+      sanity -= 10;
+      updateUI();
+      sanityBorder.classList.remove("drain");
+      void sanityBorder.offsetWidth;
+      sanityBorder.classList.add("drain");
+      setTimeout(() => sanityBorder.classList.remove("drain"), 3600);
+    }, DRAIN_MS);
 
     applyBorderSize(borderSize);
     applyLayout();
